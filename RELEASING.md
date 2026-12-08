@@ -60,6 +60,7 @@ updates what users get, but creates no version tag and no GitHub Release.
    * `/meson.build`: update `version` in `project()` and `major_version` (and
      `pre_release_version` for a beta/pre-release; leave it empty for stable).
    * `/Cargo.toml`: update `version` to match, using semver.
+
 2. Update `/data/org.tunaos.mandelbrot.metainfo.xml.in.in`: add a new `release` entry at the top
    of `releases`, with `version` equal to the tag without its `v` (tag `v14.1.2` → `14.1.2`),
    today's `date`, `type="stable"` (or `development` for a pre-release), and a user-facing
@@ -72,6 +73,7 @@ updates what users get, but creates no version tag and no GitHub Release.
 
 3. Commit these version-bump changes, get them merged to `main` via the normal PR process
    (`CONTRIBUTING.md`).
+
 4. Tag the merge commit and push the tag:
 
    ```sh
@@ -81,6 +83,7 @@ updates what users get, but creates no version tag and no GitHub Release.
 
    The tag must start with `v` — that is what `.github/workflows/publish-flatpak.yml` triggers
    on.
+
 5. Watch the **Build and Publish Flatpak OCI** run for the tag. When it finishes, the
    [Releases page](https://github.com/tuna-os/mandelbrot/releases) shows the new release with the
    image digests, and `flatpak update` on a machine with the `tuna-os` remote picks up the build.
@@ -90,11 +93,14 @@ updates what users get, but creates no version tag and no GitHub Release.
 * **A build or publish job failed** (for example a transient CI failure): re-run the failed jobs
   of the tag's run from the Actions page. Re-running publishes the same tag again and the
   `github-release` job updates the existing release instead of failing.
+
 * **Only the `github-release` job failed**: re-run just that job. It reads the digests of the
   images already pushed for the tag, so nothing is rebuilt.
+
 * **The release notes are wrong**: fix the metainfo entry on `main` for future builds, and edit
   the text of the existing GitHub Release by hand (the tag cannot change). A later re-run of the
   job for that tag would overwrite manual edits with the metainfo text of the tagged commit.
+
 * **A tag was published without a GitHub Release** (such as tags from before the
   `github-release` job existed): create it by hand from an up-to-date `main` checkout — the
   metainfo keeps the entries of past releases. Read the digests, write the notes, and create the
@@ -110,6 +116,7 @@ updates what users get, but creates no version tag and no GitHub Release.
 
   Do **not** re-run the publish workflow on an old tag just to get a release: that rebuilds the
   tag and publishes it as `latest`, which rolls users back.
+
 * **A release is broken and users must go back**: publishing is what moves `latest`, so roll back
   by publishing a known-good build — run **Actions → Build and Publish Flatpak OCI → Run workflow**
   on the last good tag. That rebuilds the tag and points `latest` at it. Then mark the broken
