@@ -84,7 +84,9 @@ jobs:
       app-id: org.tunaos.mandelbrot
       manifest-path: org.tunaos.mandelbrot.json
       repo-name: tuna-os/mandelbrot
-    # Only the secrets the called workflow declares, not `secrets: inherit`.
-    secrets:
-      FLATPAK_INDEX_DEPLOY_KEY: ${{ secrets.FLATPAK_INDEX_DEPLOY_KEY }}
-      FLATPAK_INDEX_TOKEN: ${{ secrets.FLATPAK_INDEX_TOKEN }}
+      # No registry push and no index update, as in tuna-os/blueshell: the
+      # tuna-os Flatpak remote (tunaos.org/flatpak, its index in
+      # tuna-os/docs) is retired. Mandelbrot is published from
+      # tuna-os/gtk-office-suite now (publish-mandelbrot.yml), with a /app
+      # tarball on each release for FlatPark. This run builds only.
+      publish: false
