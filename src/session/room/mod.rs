@@ -41,6 +41,7 @@ mod member_list;
 mod permissions;
 mod timeline;
 mod typing_list;
+mod widgets;
 
 pub(crate) use self::{
     aliases::{AddAltAliasError, RegisterLocalAliasError, RoomAliases},
@@ -52,6 +53,7 @@ pub(crate) use self::{
     permissions::*,
     timeline::*,
     typing_list::TypingList,
+    widgets::*,
 };
 use super::{
     IdentityVerification, Session, User, notifications::NotificationsRoomSetting,
@@ -215,6 +217,9 @@ mod imp {
         #[property(get)]
         typing_list: TypingList,
         typing_drop_guard: OnceCell<EventHandlerDropGuard>,
+        /// The active widgets configured in this room.
+        #[property(get)]
+        widgets: RoomWidgetList,
         /// The notifications settings for this room.
         #[property(get, set = Self::set_notifications_setting, explicit_notify, builder(NotificationsRoomSetting::default()))]
         notifications_setting: Cell<NotificationsRoomSetting>,
@@ -276,6 +281,7 @@ mod imp {
             self.watch_members();
             self.join_rule.init(&obj);
             self.set_up_typing();
+            self.widgets.init(&obj);
             self.watch_send_queue();
 
             spawn!(
@@ -547,6 +553,7 @@ mod imp {
                         }
 
                         self.set_up_typing();
+                        self.widgets.init(&self.obj());
                     }
                     RoomState::Left
                     | RoomState::Knocked
