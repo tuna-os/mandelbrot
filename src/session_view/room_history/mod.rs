@@ -1528,11 +1528,15 @@ fn build_widget_row(item: &glib::Object, widget_panel: &WidgetPanel) -> gtk::Wid
         .sync_create()
         .build();
 
-    let widget_weak = widget.downgrade();
+    // Capture the widget ID rather than a `WeakRef`: `transform_to` requires
+    // a `Send + Sync` closure, and a `RoomWidget` weak ref is neither because
+    // its `imp` holds `RefCell`/`Cell` state like other Fractal GObjects.
+    // Widget IDs are unique within a room, so they identify the active row.
+    let widget_id = widget.id();
     widget_panel
         .bind_property("widget", &active_icon, "visible")
         .transform_to(move |_, active: Option<RoomWidget>| {
-            Some(active.is_some_and(|w| widget_weak.upgrade().as_ref() == Some(&w)))
+            Some(active.is_some_and(|w| w.id() == widget_id))
         })
         .sync_create()
         .build();

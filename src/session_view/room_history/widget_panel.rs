@@ -218,8 +218,7 @@ mod imp {
 
             self.has_load_error.set(true);
             self.progress_bar.set_visible(false);
-            self.error_page
-                .set_description(Some(error.message().as_str()));
+            self.error_page.set_description(Some(error.message()));
             self.stack.set_visible_child_name("error");
             true
         }

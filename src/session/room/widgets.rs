@@ -38,7 +38,7 @@ pub(crate) const WIDGET_STATE_EVENT_TYPE: &str = "im.vector.modular.widgets";
 /// (`{}`) and partially populated widget events never fail deserialization.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, EventContent)]
 #[ruma_event(type = "im.vector.modular.widgets", kind = State, state_key_type = String)]
-#[allow(dead_code)]
+#[allow(dead_code, unexpected_cfgs)]
 pub(crate) struct ModularWidgetEventContent {
     /// The template URL of the widget.
     #[serde(default)]
