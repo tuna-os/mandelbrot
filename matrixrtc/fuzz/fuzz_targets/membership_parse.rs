@@ -6,8 +6,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use mandelbrot_matrixrtc::membership_data::parse_session_membership_data;
-use mandelbrot_matrixrtc::{CallMembership, MemberStateEvent};
+use mandelbrot_matrixrtc::{
+    CallMembership, MemberStateEvent, membership_data::parse_session_membership_data,
+};
 use serde_json::Value;
 
 fuzz_target!(|data: &[u8]| {
