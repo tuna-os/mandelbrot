@@ -106,9 +106,14 @@ jobs:
         with:
           toolchain: stable
 
+      # Cache policy (issue #285): only pushes to main save the cache, PRs
+      # just restore, keeping the repo under the 10GB Actions cache cap.
+      # save-if also gates cache-on-failure, so PR runs never write.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: matrixrtc
+          shared-key: matrixrtc-livekit
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           # The livekit feature dominates the build; keep it in its own cache
           # slot so the fast PR job's cache is not evicted by it.
           key: livekit
