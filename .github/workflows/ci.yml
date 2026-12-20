@@ -37,9 +37,13 @@ jobs:
         with:
           toolchain: nightly-2026-11-12
           components: rustfmt, clippy
+      # Cache policy (issue #285): only pushes to main save caches, PRs just
+      # restore, so the repo stays under the 10GB Actions cache cap.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: hooks/checks
+          shared-key: hooks-checks
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Install the prebuilt binary rather than letting the checks tool build
       # it: compiling cargo-binstall from source on nightly currently fails
       # inside tokio, which has nothing to do with this repo.
@@ -62,9 +66,13 @@ jobs:
         with:
           toolchain: stable
           components: clippy, llvm-tools-preview
+      # Cache policy (issue #285): only pushes to main save caches, PRs just
+      # restore, so the repo stays under the 10GB Actions cache cap.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: matrixrtc
+          shared-key: matrixrtc
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2.90.3
         with:
           tool: cargo-llvm-cov
@@ -158,7 +166,12 @@ jobs:
         with:
           bundle: Mandelbrot-Linux-CI.flatpak
           manifest-path: org.tunaos.mandelbrot.json
-          cache-key: flatpak-builder-${{ github.sha }}
+          # Cache policy (issue #285): key on the manifest, not the commit, so
+          # main writes one cache per manifest revision. The action restores
+          # the newest `flatpak-builder-x86_64*` entry on a miss. PRs restore
+          # only (save-cache off) to keep the repo under the 10GB cache cap.
+          cache-key: flatpak-builder-x86_64-${{ hashFiles('org.tunaos.mandelbrot.json') }}
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Upload Flatpak Artifact
         uses: actions/upload-artifact@v7.0.2
         with:
