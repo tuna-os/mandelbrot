@@ -5,7 +5,7 @@
 // Matrix SDK error enums are intentionally propagated by value. Boxing them
 // only to satisfy this size heuristic would make these error paths less clear.
 #![allow(clippy::result_large_err)]
-// matrix-sdk 0.19's HTTP client future nests deeply enough that proving
+// matrix-sdk's HTTP client future nests deeply enough that proving
 // `Send` for futures handed to `spawn_tokio!` exceeds the default limit.
 #![recursion_limit = "256"]
 
@@ -28,6 +28,8 @@ mod session;
 mod session_list;
 mod session_view;
 mod system_settings;
+#[cfg(test)]
+mod test_utils;
 mod user_facing_error;
 mod utils;
 mod window;
