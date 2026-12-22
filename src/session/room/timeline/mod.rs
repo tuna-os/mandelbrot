@@ -222,7 +222,7 @@ mod imp {
             let matrix_room = room.matrix_room().clone();
             let focus = match self.thread_root_id() {
                 Some(root_event_id) => TimelineFocus::Thread {
-                    root_event_id: root_event_id.to_owned(),
+                    thread_id: root_event_id.to_owned(),
                 },
                 None => TimelineFocus::Live {
                     // We support opening thread timelines from the thread

@@ -3,7 +3,10 @@ use std::{fmt::Debug, future::Future};
 use adw::{prelude::*, subclass::prelude::*};
 use gettextrs::gettext;
 use gtk::{glib, glib::clone};
-use matrix_sdk::{Error, encryption::CrossSigningResetAuthType};
+use matrix_sdk::{
+    Error,
+    encryption::{CrossSigningResetAuthType, CrossSigningResetHandle, OAuthCrossSigningResetInfo},
+};
 use ruma::{
     api::{
         MatrixVersion, OutgoingRequestExt, SupportedVersions,
@@ -176,12 +179,12 @@ mod imp {
             };
 
             let result = match cross_signing_reset_handle.auth_type().clone() {
-                CrossSigningResetAuthType::Uiaa(uiaa_info) => {
+                CrossSigningResetAuthType::Uiaa(info) => {
                     let cross_signing_reset_handle = Arc::new(cross_signing_reset_handle);
 
-                    self.perform_uiaa(uiaa_info, parent, move |auth_data| {
+                    self.perform_uiaa(info.auth_info().clone(), parent, move |auth_data| {
                         let cross_signing_reset_handle = cross_signing_reset_handle.clone();
-                        async move { cross_signing_reset_handle.auth(Some(auth_data)).await }
+                        async move { cross_signing_reset_handle.auth(auth_data).await }
                     })
                     .await
                 }
@@ -192,9 +195,9 @@ mod imp {
 
                     self.show_page(page.upcast(), &default_widget, parent);
 
-                    // The `CrossSigningResetHandle` will poll the endpoint until it succeeds.
-                    let handle =
-                        spawn_tokio!(async move { cross_signing_reset_handle.auth(None).await });
+                    let handle = spawn_tokio!(async move {
+                        finish_oauth_cross_signing_reset(&cross_signing_reset_handle, &info).await
+                    });
                     self.await_tokio_task(handle).await
                 }
             };
@@ -538,6 +541,17 @@ impl AuthDialog {
     }
 }
 
+/// Finish a cross-signing reset that the user has to approve in the browser.
+///
+/// The [`CrossSigningResetHandle`] polls the homeserver until the reset is
+/// approved, or until it times out.
+async fn finish_oauth_cross_signing_reset(
+    handle: &CrossSigningResetHandle,
+    info: &OAuthCrossSigningResetInfo,
+) -> Result<(), Error> {
+    handle.auth(info.as_auth_data()).await
+}
+
 /// Data about the current authentication state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct AuthState {
@@ -639,5 +653,89 @@ where
             Ok(_) => None,
             Err(error) => error.uiaa_info(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use matrix_sdk::encryption::CrossSigningResetAuthType;
+    use serde_json::{Value as JsonValue, json};
+    use strass::assert_let;
+
+    use super::finish_oauth_cross_signing_reset;
+    use crate::{RUNTIME, test_utils::MockHomeserver};
+
+    /// The endpoint to upload the cross-signing keys.
+    const UPLOAD_PATH: &str = "/_matrix/client/v3/keys/device_signing/upload";
+
+    /// The OAuth 2.0 reset must send the session that the homeserver gave us,
+    /// and must keep trying until the user has approved the reset.
+    #[test]
+    fn oauth_cross_signing_reset_sends_session_until_approved() {
+        let upload_auths = Arc::new(Mutex::new(Vec::new()));
+        let expected_auth = json!({ "type": "m.oauth", "session": "reset_session" });
+
+        let homeserver = MockHomeserver::start({
+            let upload_auths = upload_auths.clone();
+            let expected_auth = expected_auth.clone();
+
+            move |request| match request.target.as_str() {
+                "/_matrix/client/versions" => (200, json!({ "versions": ["v1.1", "v1.17"] })),
+                UPLOAD_PATH => {
+                    let auth = request.body["auth"].clone();
+                    let mut upload_auths = upload_auths.lock().unwrap();
+                    upload_auths.push(auth.clone());
+
+                    if !auth.is_null() && auth != expected_auth {
+                        return (
+                            403,
+                            json!({ "errcode": "M_FORBIDDEN", "error": "Wrong auth" }),
+                        );
+                    }
+                    if upload_auths.len() == 3 {
+                        // The user has approved the reset.
+                        return (200, json!({}));
+                    }
+
+                    (
+                        401,
+                        json!({
+                            "session": "reset_session",
+                            "flows": [{ "stages": ["m.oauth"] }],
+                            "params": { "m.oauth": { "url": "https://localhost/account" } },
+                        }),
+                    )
+                }
+                "/_matrix/client/v3/keys/signatures/upload" => (200, json!({ "failures": {} })),
+                "/_matrix/client/v3/keys/upload" => (200, json!({ "one_time_key_counts": {} })),
+                "/_matrix/client/v3/keys/query" => (200, json!({ "device_keys": {} })),
+                _ => (
+                    404,
+                    json!({ "errcode": "M_UNRECOGNIZED", "error": "Unknown endpoint" }),
+                ),
+            }
+        });
+
+        RUNTIME.block_on(async {
+            let client = homeserver.logged_in_client().await;
+            let handle = client
+                .encryption()
+                .reset_cross_signing()
+                .await
+                .expect("starting the reset should work")
+                .expect("the reset should require authentication");
+            assert_let!(CrossSigningResetAuthType::OAuth(info) = handle.auth_type());
+
+            finish_oauth_cross_signing_reset(&handle, info)
+                .await
+                .expect("the reset should succeed after the approval");
+        });
+
+        assert_eq!(
+            *upload_auths.lock().unwrap(),
+            [JsonValue::Null, expected_auth.clone(), expected_auth]
+        );
     }
 }

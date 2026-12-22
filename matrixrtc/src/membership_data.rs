@@ -9,9 +9,10 @@
 //! represent everything the reference implementation accepts on the wire (a
 //! missing `expires` field, the `membershipID` field, non-`m.call`
 //! applications and foci of unknown types), so this module defines its own
-//! serde types and reuses ruma's focus/scope types for the typed views.
+//! serde types and reuses ruma's focus selection/scope types for the typed
+//! views.
 
-use ruma::events::call::member::{ActiveLivekitFocus, CallScope, FocusSelection, LivekitFocus};
+use ruma::events::call::member::{ActiveLivekitFocus, CallScope, FocusSelection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
@@ -22,6 +23,27 @@ use serde_json::Value as JsonValue;
 /// membership before it expires. We use this duration as the fallback case
 /// where stale sessions are present for some reason.
 pub const DEFAULT_EXPIRE_DURATION_MS: u64 = 1000 * 60 * 60 * 4;
+
+/// A complete description of a `livekit` focus.
+///
+/// Ruma's `LivekitFocus` models the merged MSC4195, where the SFU `url`
+/// replaces these two fields, which are optional and deprecated there. This
+/// crate still reads and writes the earlier `livekit` format, with both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LivekitFocus {
+    /// The alias where the LiveKit sessions can be reached.
+    pub alias: String,
+
+    /// The URL of the JWT service for the LiveKit instance.
+    pub service_url: String,
+}
+
+impl LivekitFocus {
+    /// Construct a `LivekitFocus` with the given alias and JWT service URL.
+    pub fn new(alias: String, service_url: String) -> Self {
+        Self { alias, service_url }
+    }
+}
 
 /// A transport (focus) description as found in `foci_preferred`.
 ///
@@ -40,7 +62,7 @@ pub struct Transport {
 }
 
 impl Transport {
-    /// Construct a LiveKit transport from ruma's [`LivekitFocus`].
+    /// Construct a LiveKit transport from a [`LivekitFocus`].
     pub fn from_livekit(focus: &LivekitFocus) -> Self {
         let mut extra = serde_json::Map::new();
         extra.insert("livekit_alias".to_owned(), focus.alias.clone().into());
@@ -54,7 +76,7 @@ impl Transport {
         }
     }
 
-    /// A typed view of this transport as ruma's [`LivekitFocus`], if it is a
+    /// A typed view of this transport as a [`LivekitFocus`], if it is a
     /// complete LiveKit focus description.
     pub fn as_livekit(&self) -> Option<LivekitFocus> {
         if self.transport_type != "livekit" {
