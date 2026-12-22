@@ -51,9 +51,9 @@ use std::{
 
 use futures::StreamExt;
 use mandelbrot_matrixrtc::{
-    CallMembershipIdentity, ClientError, MemberStateEvent, RtcCallSession, RtcCallSessionConfig,
-    RtcCallSessionEvent, RtcClientApi, RtcRoom, SendDelayedEventResponse, SendEventResponse,
-    ToDeviceEvent, ToDeviceTarget, Transport, UpdateDelayedEventAction,
+    CallMembershipIdentity, ClientError, LivekitFocus, MemberStateEvent, RtcCallSession,
+    RtcCallSessionConfig, RtcCallSessionEvent, RtcClientApi, RtcRoom, SendDelayedEventResponse,
+    SendEventResponse, ToDeviceEvent, ToDeviceTarget, Transport, UpdateDelayedEventAction,
     livekit_connection::{LivekitCallConnection, OpenIdToken, fetch_sfu_config},
 };
 use ruma::{OwnedEventId, RoomId, events::StateEventType};
@@ -521,10 +521,7 @@ async fn main() {
         .focus
         .iter()
         .map(|service_url| {
-            Transport::from_livekit(&ruma::events::call::member::LivekitFocus::new(
-                room_id.clone(),
-                service_url.clone(),
-            ))
+            Transport::from_livekit(&LivekitFocus::new(room_id.clone(), service_url.clone()))
         })
         .collect::<Vec<_>>();
     let service_url = session.livekit_focus_to_join(&foci_preferred).map_or_else(

@@ -297,16 +297,23 @@ fn data_equal_ignores_event_metadata() {
 }
 
 #[test]
-fn livekit_transport_roundtrips_through_ruma_focus() {
-    use mandelbrot_matrixrtc::Transport;
-    use ruma::events::call::member::LivekitFocus;
+fn livekit_transport_roundtrips_through_livekit_focus() {
+    use mandelbrot_matrixrtc::{LivekitFocus, Transport};
 
     let focus = LivekitFocus::new(
         "!room:example.org".to_owned(),
         "https://lk.example".to_owned(),
     );
     let transport = Transport::from_livekit(&focus);
-    assert_eq!(transport.transport_type, "livekit");
+    // The exact format that other clients in the call read.
+    assert_eq!(
+        serde_json::to_value(&transport).unwrap(),
+        json!({
+            "type": "livekit",
+            "livekit_alias": "!room:example.org",
+            "livekit_service_url": "https://lk.example",
+        })
+    );
     assert_eq!(transport.as_livekit(), Some(focus));
 
     let unknown = Transport {
