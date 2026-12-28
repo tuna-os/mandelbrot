@@ -132,7 +132,7 @@ struct State {
     /// set so that a new round is started after the current one.
     need_to_ensure_key_again: bool,
     participant_key_rings: HashMap<String, Vec<KeyRingEntry>>,
-    keys_without_matching_rtc_membership: Vec<(Vec<u8>, u32, CallMembershipIdentity)>,
+    keys_without_matching_rtc_membership: Vec<InboundEncryptionSession>,
     key_buffer: OutdatedKeyFilter,
 }
 
@@ -329,20 +329,10 @@ impl Inner {
             creation_ts: timestamp,
         };
 
-        let outdated = self
-            .state
-            .lock()
-            .unwrap()
-            .key_buffer
-            .is_outdated(&membership, &candidate);
-        if outdated {
-            info!(
-                "Received an out of order key for {}:{}, dropping it",
-                membership.user_id, membership.device_id
-            );
-        } else {
-            self.add_key_to_participant(candidate.key, candidate.key_index, candidate.membership);
-        }
+        // The outdated-key check happens in `add_key_to_participant`, once the
+        // sender is known to be a member. Keys from unknown senders only
+        // reach the capped pending list.
+        self.add_key_to_participant(candidate);
     }
 
     fn check_keys_without_matching_rtc_membership(self: &Arc<Self>) {
@@ -353,17 +343,13 @@ impl Inner {
                 .unwrap()
                 .keys_without_matching_rtc_membership,
         );
-        for (key, key_index, membership) in pending {
-            self.add_key_to_participant(key, key_index, membership);
+        for session in pending {
+            self.add_key_to_participant(session);
         }
     }
 
-    fn add_key_to_participant(
-        self: &Arc<Self>,
-        key: Vec<u8>,
-        key_index: u32,
-        membership: CallMembershipIdentity,
-    ) {
+    fn add_key_to_participant(self: &Arc<Self>, session: InboundEncryptionSession) {
+        let membership = &session.membership;
         let known_rtc_memberships = (self.get_memberships)();
         let full_membership = known_rtc_memberships.iter().find(|member| {
             member.user_id() == membership.user_id && member.device_id() == membership.device_id
@@ -379,14 +365,27 @@ impl Inner {
                 warn!("Too many keys without a matching RTC membership, dropping the oldest one");
                 pending.remove(0);
             }
-            pending.push((key, key_index, membership));
+            pending.push(session);
             return;
         };
+        let outdated = self
+            .state
+            .lock()
+            .unwrap()
+            .key_buffer
+            .is_outdated(membership, &session);
+        if outdated {
+            info!(
+                "Received an out of order key for {}:{}, dropping it",
+                membership.user_id, membership.device_id
+            );
+            return;
+        }
         let rtc_backend_identity = full_membership.rtc_backend_identity();
         self.add_key_to_participant_with_backend_identity(
-            &key,
-            key_index,
-            &membership,
+            &session.key,
+            session.key_index,
+            &session.membership,
             &rtc_backend_identity,
         );
     }

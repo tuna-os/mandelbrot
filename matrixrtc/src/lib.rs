@@ -54,7 +54,9 @@ pub use membership_data::{
 pub use membership_manager::{
     MembershipConfig, MembershipManager, MembershipManagerEvent, RtcRoom, Status,
 };
-pub use outdated_key_filter::{InboundEncryptionSession, OutdatedKeyFilter};
+pub use outdated_key_filter::{
+    InboundEncryptionSession, MAX_OUTDATED_KEY_FILTER_ENTRIES, OutdatedKeyFilter,
+};
 pub use session::{MatrixRtcSession, SlotDescription};
 // Re-exports for consumers of the `livekit` feature, so that they don't
 // need their own compatible versions of these dependencies.

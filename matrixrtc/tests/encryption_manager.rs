@@ -1170,3 +1170,91 @@ async fn leave_should_clear_pending_keys_and_the_outdated_key_filter() {
             .any(|(_, _, membership, _)| membership.user_id == "@bob:example.org")
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn should_check_for_outdated_keys_only_once_the_sender_is_a_member() {
+    let harness = Harness::new();
+    harness.manager.join(EncryptionConfig {
+        manage_media_keys: true,
+        ..Default::default()
+    });
+    harness.manager.on_memberships_update();
+    settle().await;
+    harness.clear_keys_changed();
+
+    // Two keys of the same slot from a sender that is not a member yet, the
+    // newer one first.
+    for ts in [2000, 1000] {
+        harness.manager.on_new_key_received(
+            identity("@bob:example.org", "BOBDEVICE"),
+            "AAAAAAAAAAA",
+            0,
+            ts,
+        );
+    }
+    harness.set_members(vec![a_state_base_membership(
+        "@bob:example.org",
+        "BOBDEVICE",
+        1000,
+    )]);
+    harness.manager.on_memberships_update();
+    settle().await;
+
+    // The older key is dropped when the pending keys are replayed.
+    let delivered = harness
+        .keys_changed()
+        .into_iter()
+        .filter(|(_, _, membership, _)| membership.user_id == "@bob:example.org")
+        .count();
+    assert_eq!(delivered, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn should_not_record_timestamps_for_senders_without_a_membership() {
+    let harness = Harness::new();
+    harness.manager.join(EncryptionConfig {
+        manage_media_keys: true,
+        ..Default::default()
+    });
+    harness.manager.on_memberships_update();
+    settle().await;
+    harness.clear_keys_changed();
+
+    // Bob's key is pending, then pushed out of the capped pending list by a
+    // flood of keys from other unmatched devices.
+    harness.manager.on_new_key_received(
+        identity("@bob:example.org", "BOBDEVICE"),
+        "AAAAAAAAAAA",
+        0,
+        2000,
+    );
+    for i in 0..MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP {
+        harness.manager.on_new_key_received(
+            identity("@mallory:example.org", &format!("DEVICE{i}")),
+            "AAAAAAAAAAA",
+            u32::try_from(i).unwrap(),
+            0,
+        );
+    }
+
+    // Bob becomes a member. The dropped key must not make his next key for
+    // the same index look outdated.
+    harness.set_members(vec![a_state_base_membership(
+        "@bob:example.org",
+        "BOBDEVICE",
+        1000,
+    )]);
+    harness.manager.on_new_key_received(
+        identity("@bob:example.org", "BOBDEVICE"),
+        "AAAAAAAAAAA",
+        0,
+        1000,
+    );
+    settle().await;
+    assert!(
+        harness
+            .keys_changed()
+            .iter()
+            .any(|(_, _, membership, _)| membership.user_id == "@bob:example.org")
+    );
+}
