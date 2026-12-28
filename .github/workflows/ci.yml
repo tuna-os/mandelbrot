@@ -32,10 +32,11 @@ jobs:
       # PR and said nothing about any of them. RUSTFMT_TOOLCHAIN below makes
       # hooks/checks use this same toolchain rather than whatever `+nightly`
       # resolves to today. To bump: change both together and run
-      # `cargo +<new> fmt --all` in the same commit.
+      # `cargo +<new> fmt --all` in the same commit. The toolchain installed
+      # below must be the same one, or rustfmt is missing for the pinned name.
       - uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: nightly-2026-11-12
+          toolchain: nightly-2026-08-28
           components: rustfmt, clippy
       # Cache policy (issue #285): only pushes to main save caches, PRs just
       # restore, so the repo stays under the 10GB Actions cache cap.
