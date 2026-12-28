@@ -39,7 +39,8 @@ pub use client::{
     ToDeviceTarget, UpdateDelayedEventAction,
 };
 pub use encryption_manager::{
-    EncryptionConfig, KeyRingEntry, RtcEncryptionManager, decode_base64, encode_unpadded_base64,
+    EncryptionConfig, KeyRingEntry, MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP, RtcEncryptionManager,
+    decode_base64, encode_unpadded_base64,
 };
 pub use key_transport::{
     CALL_ENCRYPTION_KEYS_EVENT_TYPE, CallMembershipIdentity, KeyTransport, MalformedKeyEvent,

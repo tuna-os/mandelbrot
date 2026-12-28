@@ -96,6 +96,15 @@ pub struct KeyRingEntry {
     pub rtc_backend_identity: String,
 }
 
+/// Maximum number of received keys kept while no RTC membership matches their
+/// sender.
+///
+/// Keys from unknown senders are held back until a matching membership shows
+/// up. Any room member can send such keys, so the list is capped. When it is
+/// full, the oldest pending key is dropped (with a warning) to make room for
+/// the new one.
+pub const MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP: usize = 256;
+
 /// The current per-sender outbound media key of this device.
 #[derive(Clone, Debug)]
 struct OutboundEncryptionSession {
@@ -222,12 +231,11 @@ impl RtcEncryptionManager {
     /// Leave: stop the transport and clean up the stored keys.
     pub fn leave(&self) {
         self.inner.transport.stop();
-        self.inner
-            .state
-            .lock()
-            .unwrap()
-            .participant_key_rings
-            .clear();
+        let mut state = self.inner.state.lock().unwrap();
+        state.participant_key_rings.clear();
+        // Do not carry key material of this call over into the next join.
+        state.keys_without_matching_rtc_membership.clear();
+        state.key_buffer = OutdatedKeyFilter::new();
     }
 
     /// The encryption keys currently known to the manager, by participant
@@ -365,11 +373,13 @@ impl Inner {
                 "No matching RTC membership for key from {}:{}, delaying key addition",
                 membership.user_id, membership.device_id
             );
-            self.state
-                .lock()
-                .unwrap()
-                .keys_without_matching_rtc_membership
-                .push((key, key_index, membership));
+            let mut state = self.state.lock().unwrap();
+            let pending = &mut state.keys_without_matching_rtc_membership;
+            if pending.len() >= MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP {
+                warn!("Too many keys without a matching RTC membership, dropping the oldest one");
+                pending.remove(0);
+            }
+            pending.push((key, key_index, membership));
             return;
         };
         let rtc_backend_identity = full_membership.rtc_backend_identity();
