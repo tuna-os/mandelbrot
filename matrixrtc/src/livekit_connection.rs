@@ -14,7 +14,7 @@ use livekit::{
     Room, RoomEvent, RoomOptions,
     e2ee::{
         E2eeOptions, EncryptionType,
-        key_provider::{KeyProvider, KeyProviderOptions},
+        key_provider::{KeyProvider, KeyProviderOptions, MAX_KEY_RING_SIZE},
     },
     id::{ParticipantIdentity, TrackSid},
     options::TrackPublishOptions,
@@ -23,7 +23,7 @@ use livekit::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::{encryption_manager::KeyRingEntry, key_transport::CallMembershipIdentity};
 
@@ -127,12 +127,7 @@ impl LivekitCallConnection {
     pub async fn connect(
         sfu_config: &SfuConfig,
     ) -> Result<(Self, mpsc::UnboundedReceiver<RoomEvent>), LivekitError> {
-        // MatrixRTC keys are full encryption keys, not ratcheting material:
-        // match Element Call's external key provider configuration.
-        let key_provider = KeyProvider::new(KeyProviderOptions {
-            ratchet_window_size: 0,
-            ..Default::default()
-        });
+        let key_provider = new_key_provider();
 
         // `RoomOptions` is non-exhaustive, so it cannot be built with a
         // struct expression.
@@ -164,12 +159,13 @@ impl LivekitCallConnection {
     /// Call this for every
     /// [`EncryptionKeyChanged`](crate::call_session::RtcCallSessionEvent::EncryptionKeyChanged)
     /// event of the session, including our own keys.
+    ///
+    /// A key whose index does not fit in LiveKit's key ring is not installed,
+    /// and a warning is logged.
     pub fn set_participant_key(&self, rtc_backend_identity: &str, key_index: u32, key: Vec<u8>) {
-        self.key_provider.set_key(
-            &ParticipantIdentity(rtc_backend_identity.to_owned()),
-            i32::try_from(key_index).unwrap_or(0),
-            key,
-        );
+        if !store_key(&self.key_provider, rtc_backend_identity, key_index, key) {
+            warn!("LiveKit rejected key index {key_index} of {rtc_backend_identity}");
+        }
     }
 
     /// Apply a whole key ring (e.g. from
@@ -254,4 +250,68 @@ impl LivekitCallConnection {
 /// participant identity (`{user_id}:{device_id}`).
 pub fn legacy_participant_identity(membership: &CallMembershipIdentity) -> String {
     format!("{}:{}", membership.user_id, membership.device_id)
+}
+
+/// The key provider of a call connection.
+fn new_key_provider() -> KeyProvider {
+    // MatrixRTC keys are full encryption keys, not ratcheting material:
+    // match Element Call's external key provider configuration.
+    KeyProvider::new(KeyProviderOptions {
+        ratchet_window_size: 0,
+        // MatrixRTC rotates key indices from 0 to 255, so the default ring of
+        // 16 is too small. LiveKit's maximum of 256 holds all of them.
+        key_ring_size: MAX_KEY_RING_SIZE,
+        ..Default::default()
+    })
+}
+
+/// Install a participant's media key, returning whether the key ring took it.
+fn store_key(
+    key_provider: &KeyProvider,
+    rtc_backend_identity: &str,
+    key_index: u32,
+    key: Vec<u8>,
+) -> bool {
+    i32::try_from(key_index).is_ok_and(|key_index| {
+        key_provider.set_key(
+            &ParticipantIdentity(rtc_backend_identity.to_owned()),
+            key_index,
+            key,
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IDENTITY: &str = "@alice:example.org:DEVICE";
+
+    fn stored_key(key_provider: &KeyProvider, key_index: i32) -> Option<Vec<u8>> {
+        key_provider.get_key(&ParticipantIdentity(IDENTITY.to_owned()), key_index)
+    }
+
+    #[test]
+    fn key_ring_accepts_every_index_it_can_hold() {
+        let key_provider = new_key_provider();
+        for key_index in 0..=255 {
+            assert!(
+                store_key(&key_provider, IDENTITY, key_index, vec![1; 16]),
+                "key index {key_index} was rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn out_of_range_index_never_replaces_key_zero() {
+        let key_provider = new_key_provider();
+        assert!(store_key(&key_provider, IDENTITY, 0, vec![1; 16]));
+        let original = stored_key(&key_provider, 0);
+        assert!(original.is_some());
+
+        for key_index in [256, u32::MAX] {
+            assert!(!store_key(&key_provider, IDENTITY, key_index, vec![2; 16]));
+            assert_eq!(stored_key(&key_provider, 0), original);
+        }
+    }
 }

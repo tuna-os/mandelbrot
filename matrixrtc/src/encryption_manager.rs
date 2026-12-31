@@ -627,3 +627,32 @@ fn generate_random_key() -> Vec<u8> {
     getrandom::fill(&mut key).expect("system randomness is available");
     key
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outbound_key_index_wraps_after_255() {
+        let mut state = State {
+            manage_media_keys: true,
+            use_hashed_rtc_backend_identity: false,
+            own_rtc_backend_identity_cache: None,
+            use_key_delay: Duration::ZERO,
+            key_rotation_grace_period: Duration::ZERO,
+            outbound_session: None,
+            rollout_in_progress: false,
+            need_to_ensure_key_again: false,
+            participant_key_rings: HashMap::new(),
+            keys_without_matching_rtc_membership: Vec::new(),
+            key_buffer: OutdatedKeyFilter::default(),
+        };
+
+        let indices: Vec<u32> = (0..258)
+            .map(|_| create_new_outbound_session(&mut state).key_id)
+            .collect();
+
+        let expected: Vec<u32> = (0..=255).chain(0..=1).collect();
+        assert_eq!(indices, expected);
+    }
+}
