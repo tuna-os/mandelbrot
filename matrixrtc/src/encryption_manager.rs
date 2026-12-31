@@ -105,6 +105,12 @@ pub struct KeyRingEntry {
 /// the new one.
 pub const MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP: usize = 256;
 
+/// The number of key indices our outbound key rotates through.
+///
+/// MatrixRTC allows 0 to 255, but LiveKit's key ring holds at most 255
+/// entries, so index 255 could not be installed.
+const OUTBOUND_KEY_INDEX_COUNT: u32 = 255;
+
 /// The current per-sender outbound media key of this device.
 #[derive(Clone, Debug)]
 struct OutboundEncryptionSession {
@@ -587,7 +593,7 @@ fn create_new_outbound_session(state: &mut State) -> OutboundEncryptionSession {
     let next_key_id = state
         .outbound_session
         .as_ref()
-        .map_or(0, |session| (session.key_id + 1) % 256);
+        .map_or(0, |session| (session.key_id + 1) % OUTBOUND_KEY_INDEX_COUNT);
     let session = OutboundEncryptionSession {
         key: generate_random_key(),
         creation: Instant::now(),
@@ -603,4 +609,33 @@ fn generate_random_key() -> Vec<u8> {
     let mut key = vec![0u8; 16];
     getrandom::fill(&mut key).expect("system randomness is available");
     key
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outbound_key_index_wraps_after_254() {
+        let mut state = State {
+            manage_media_keys: true,
+            use_hashed_rtc_backend_identity: false,
+            own_rtc_backend_identity_cache: None,
+            use_key_delay: Duration::ZERO,
+            key_rotation_grace_period: Duration::ZERO,
+            outbound_session: None,
+            rollout_in_progress: false,
+            need_to_ensure_key_again: false,
+            participant_key_rings: HashMap::new(),
+            keys_without_matching_rtc_membership: Vec::new(),
+            key_buffer: OutdatedKeyFilter::default(),
+        };
+
+        let indices: Vec<u32> = (0..257)
+            .map(|_| create_new_outbound_session(&mut state).key_id)
+            .collect();
+
+        let expected: Vec<u32> = (0..=254).chain(0..=1).collect();
+        assert_eq!(indices, expected);
+    }
 }
