@@ -105,12 +105,6 @@ pub struct KeyRingEntry {
 /// the new one.
 pub const MAX_KEYS_WITHOUT_MATCHING_RTC_MEMBERSHIP: usize = 256;
 
-/// The number of key indices our outbound key rotates through.
-///
-/// MatrixRTC allows 0 to 255, but LiveKit's key ring holds at most 255
-/// entries, so index 255 could not be installed.
-const OUTBOUND_KEY_INDEX_COUNT: u32 = 255;
-
 /// The current per-sender outbound media key of this device.
 #[derive(Clone, Debug)]
 struct OutboundEncryptionSession {
@@ -593,7 +587,7 @@ fn create_new_outbound_session(state: &mut State) -> OutboundEncryptionSession {
     let next_key_id = state
         .outbound_session
         .as_ref()
-        .map_or(0, |session| (session.key_id + 1) % OUTBOUND_KEY_INDEX_COUNT);
+        .map_or(0, |session| (session.key_id + 1) % 256);
     let session = OutboundEncryptionSession {
         key: generate_random_key(),
         creation: Instant::now(),
@@ -616,7 +610,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn outbound_key_index_wraps_after_254() {
+    fn outbound_key_index_wraps_after_255() {
         let mut state = State {
             manage_media_keys: true,
             use_hashed_rtc_backend_identity: false,
@@ -631,11 +625,11 @@ mod tests {
             key_buffer: OutdatedKeyFilter::default(),
         };
 
-        let indices: Vec<u32> = (0..257)
+        let indices: Vec<u32> = (0..258)
             .map(|_| create_new_outbound_session(&mut state).key_id)
             .collect();
 
-        let expected: Vec<u32> = (0..=254).chain(0..=1).collect();
+        let expected: Vec<u32> = (0..=255).chain(0..=1).collect();
         assert_eq!(indices, expected);
     }
 }

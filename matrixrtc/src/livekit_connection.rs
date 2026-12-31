@@ -258,8 +258,8 @@ fn new_key_provider() -> KeyProvider {
     // match Element Call's external key provider configuration.
     KeyProvider::new(KeyProviderOptions {
         ratchet_window_size: 0,
-        // The default of 16 is too small for rotating key indices. LiveKit
-        // allows at most 255 entries, i.e. indices 0 to 254.
+        // MatrixRTC rotates key indices from 0 to 255, so the default ring of
+        // 16 is too small. LiveKit's maximum of 256 holds all of them.
         key_ring_size: MAX_KEY_RING_SIZE,
         ..Default::default()
     })
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn key_ring_accepts_every_index_it_can_hold() {
         let key_provider = new_key_provider();
-        for key_index in 0..=254 {
+        for key_index in 0..=255 {
             assert!(
                 store_key(&key_provider, IDENTITY, key_index, vec![1; 16]),
                 "key index {key_index} was rejected"
@@ -309,7 +309,7 @@ mod tests {
         let original = stored_key(&key_provider, 0);
         assert!(original.is_some());
 
-        for key_index in [255, 256, u32::MAX] {
+        for key_index in [256, u32::MAX] {
             assert!(!store_key(&key_provider, IDENTITY, key_index, vec![2; 16]));
             assert_eq!(stored_key(&key_provider, 0), original);
         }
