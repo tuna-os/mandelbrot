@@ -92,7 +92,7 @@ Call media is end-to-end encrypted:
 
 * Each participant has its own media key. Mandelbrot sends its key to the other participants'
   devices as `io.element.call.encryption_keys` to-device messages, Olm-encrypted with the same
-  device encryption used for messages.
+  device encryption used for messages. Key events that arrive unencrypted are rejected.
 * The existing key is shared with new joiners, and a new key is rotated in when someone leaves, so
   a participant who left cannot decrypt what follows.
 * The LiveKit SFU forwards media it cannot decrypt.

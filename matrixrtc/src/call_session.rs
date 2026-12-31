@@ -425,7 +425,7 @@ impl RtcCallSession {
         left
     }
 
-    /// Feed an incoming (decrypted) to-device event into the session.
+    /// Feed an incoming to-device event into the session.
     pub fn on_to_device_event(&self, event: &ToDeviceEvent) -> Result<(), MalformedKeyEvent> {
         let transport = self.ctx.state.lock().unwrap().transport.clone();
         match transport {

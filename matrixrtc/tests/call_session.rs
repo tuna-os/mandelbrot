@@ -14,7 +14,7 @@ use common::{
 use mandelbrot_matrixrtc::{
     CallMembershipIdentity, MemberStateEvent, MembershipConfig, RtcCallSession,
     RtcCallSessionConfig, RtcCallSessionEvent, RtcRoom, SessionActivity, SessionActivityTracker,
-    Status, ToDeviceTarget, Transport,
+    Status, ToDeviceEvent, ToDeviceTarget, Transport,
 };
 use serde_json::{Value as JsonValue, json};
 use tokio::sync::mpsc;
@@ -365,6 +365,57 @@ async fn provides_encryption_keys_for_memberships() {
         }]
     );
     assert_eq!(session.statistics().encryption_keys_sent, 1);
+
+    session.leave_rtc_session(None).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_encrypted_key_events_reach_the_encryption_manager() {
+    let client = MockClient::new();
+    let session = make_session(client.clone(), RtcCallSessionConfig::default());
+    let mut events = session.subscribe();
+
+    session.join_rtc_session(vec![focus()]);
+    advance(1).await;
+    session.on_room_state_update(
+        &[
+            template_member("@bob:user.example", "BBBBBB"),
+            own_member_event(&client),
+        ],
+        |_| true,
+        NOW,
+    );
+    settle().await;
+    drain(&mut events);
+
+    let mut event = ToDeviceEvent {
+        sender: "@bob:user.example".to_owned(),
+        event_type: "io.element.call.encryption_keys".to_owned(),
+        content: json!({
+            "keys": { "index": 0, "key": "AAAAAAAAAAAAAAAAAAAAAA" },
+            "member": { "claimed_device_id": "BBBBBB" },
+            "room_id": common::room_id().to_string(),
+        }),
+        encrypted: false,
+    };
+    let is_bob_key = |event: &RtcCallSessionEvent| {
+        matches!(
+            event,
+            RtcCallSessionEvent::EncryptionKeyChanged { membership, .. }
+                if membership.user_id == "@bob:user.example"
+        )
+    };
+
+    assert!(session.on_to_device_event(&event).is_err());
+    settle().await;
+    assert!(!drain(&mut events).iter().any(is_bob_key));
+    assert_eq!(session.statistics().encryption_keys_received, 0);
+
+    event.encrypted = true;
+    session.on_to_device_event(&event).unwrap();
+    settle().await;
+    assert!(drain(&mut events).iter().any(is_bob_key));
+    assert_eq!(session.statistics().encryption_keys_received, 1);
 
     session.leave_rtc_session(None).await;
 }

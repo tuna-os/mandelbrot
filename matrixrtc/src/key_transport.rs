@@ -141,9 +141,9 @@ impl ToDeviceKeyTransport {
         rx
     }
 
-    /// Feed an incoming (decrypted) to-device event into the transport.
+    /// Feed an incoming to-device event into the transport.
     ///
-    /// Events of other types are silently ignored; malformed
+    /// Events of other types are silently ignored; unencrypted or malformed
     /// `io.element.call.encryption_keys` events are rejected with an error
     /// (and a warning is logged), mirroring the reference implementation's
     /// validation.
@@ -154,6 +154,16 @@ impl ToDeviceKeyTransport {
         if event.event_type != CALL_ENCRYPTION_KEYS_EVENT_TYPE {
             // Ignore, this is not a call encryption event.
             return Ok(());
+        }
+
+        // Plaintext to-device events are not authenticated, so anyone could
+        // claim to be the sender.
+        if !event.encrypted {
+            let error = MalformedKeyEvent(
+                "Malformed Event: unencrypted call encryption keys event".to_owned(),
+            );
+            warn!("{error}");
+            return Err(error);
         }
 
         let content = self.get_valid_event_content(&event.content).map_err(|e| {

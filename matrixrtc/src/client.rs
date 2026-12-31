@@ -178,6 +178,9 @@ pub struct ToDeviceEvent {
     pub event_type: String,
     /// The (decrypted) content of the event.
     pub content: serde_json::Value,
+    /// Whether the event was received encrypted with Olm and successfully
+    /// decrypted. Call keys in events where this is `false` are rejected.
+    pub encrypted: bool,
 }
 
 /// The client API used to send MatrixRTC membership events.
