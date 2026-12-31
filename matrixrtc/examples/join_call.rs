@@ -190,6 +190,10 @@ impl HttpClientApi {
                     .unwrap_or_default()
                     .to_owned(),
                 content: e.get("content").cloned().unwrap_or_default(),
+                // DEVELOPMENT ONLY: this harness has no crypto stack and its
+                // peers send keys unencrypted, so accept them as if they were
+                // encrypted. A real client must never do this.
+                encrypted: true,
             })
             .collect())
     }

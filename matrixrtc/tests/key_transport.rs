@@ -56,6 +56,7 @@ fn key_event(sender: &str, content: JsonValue) -> ToDeviceEvent {
         sender: sender.to_owned(),
         event_type: "io.element.call.encryption_keys".to_owned(),
         content,
+        encrypted: true,
     }
 }
 
@@ -377,6 +378,35 @@ async fn should_not_overflow_total_age_on_extreme_sent_ts() {
     let statistics = fixture.statistics.lock().unwrap();
     assert_eq!(statistics.encryption_keys_received, 3);
     assert!(statistics.encryption_keys_received_total_age > i64::MIN);
+}
+
+#[tokio::test]
+async fn should_reject_unencrypted_key_events() {
+    let fixture = make_transport();
+    let mut received = fixture.transport.subscribe();
+    fixture.transport.start();
+
+    let mut event = key_event(
+        "@bob:example.org",
+        json!({
+            "keys": { "index": 2, "key": "ABCDEDF" },
+            "member": { "claimed_device_id": "BOBDEVICE" },
+            "room_id": ROOM_ID,
+        }),
+    );
+    event.encrypted = false;
+
+    let result = fixture.transport.on_to_device_event(&event);
+
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "Malformed Event: unencrypted call encryption keys event"
+    );
+    assert_eq!(drain(&mut received), 0);
+    assert_eq!(
+        fixture.statistics.lock().unwrap().encryption_keys_received,
+        0
+    );
 }
 
 // OutdatedKeyFilter
