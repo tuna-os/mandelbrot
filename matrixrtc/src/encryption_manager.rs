@@ -643,7 +643,7 @@ mod tests {
             outbound_session: None,
             rollout_in_progress: false,
             need_to_ensure_key_again: false,
-            participant_key_rings: HashMap::new(),
+            participant_keys: HashMap::new(),
             keys_without_matching_rtc_membership: Vec::new(),
             key_buffer: OutdatedKeyFilter::default(),
         };
